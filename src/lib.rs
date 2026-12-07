@@ -244,6 +244,21 @@ impl TokenBucket {
         ))
     }
 
+    /// Return the configured maximum token balance.
+    pub fn capacity(&self) -> u32 {
+        self.capacity
+    }
+
+    /// Return the number of tokens added per refill period.
+    pub fn refill_tokens(&self) -> u32 {
+        self.refill_tokens
+    }
+
+    /// Return the configured refill period.
+    pub fn refill_period(&self) -> Duration {
+        self.refill_period
+    }
+
     /// Return the available token count after applying refill at the supplied
     /// instant. The result is informational; admission uses integer accounting.
     pub fn available_at(&self, now: Instant) -> f64 {
