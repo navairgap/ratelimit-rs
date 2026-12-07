@@ -190,6 +190,60 @@ impl TokenBucket {
         true
     }
 
+    /// Estimate the duration until token_count whole tokens are available.
+    ///
+    /// Returns zero when the requested amount is already available, and None
+    /// when the amount exceeds capacity or the wait cannot be represented by
+    /// Duration. This is an estimate only: it does not reserve tokens.
+    pub fn retry_after(&self, token_count: u32) -> Option<Duration> {
+        self.retry_after_at(token_count, Instant::now())
+    }
+
+    /// Estimate the wait for token_count tokens at a supplied instant.
+    ///
+    /// Positive waits are rounded up to the nearest nanosecond.
+    pub fn retry_after_at(&self, token_count: u32, now: Instant) -> Option<Duration> {
+        if token_count == 0 {
+            return Some(Duration::ZERO);
+        }
+        if token_count > self.capacity {
+            return None;
+        }
+
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        self.refill_state(&mut state, now);
+
+        let missing_tokens = token_count.saturating_sub(state.tokens);
+        if missing_tokens == 0 {
+            return Some(Duration::ZERO);
+        }
+
+        let required_numerator =
+            u128::from(missing_tokens) * self.refill_period.as_nanos();
+        let remaining_numerator = required_numerator - state.refill_remainder;
+        let rate = u128::from(self.refill_tokens);
+        let whole_nanos = remaining_numerator / rate;
+        let wait_nanos = if remaining_numerator % rate == 0 {
+            whole_nanos
+        } else {
+            whole_nanos + 1
+        };
+
+        let nanos_per_second = 1_000_000_000_u128;
+        let seconds = wait_nanos / nanos_per_second;
+        if seconds > u128::from(u64::MAX) {
+            return None;
+        }
+
+        Some(Duration::new(
+            seconds as u64,
+            (wait_nanos % nanos_per_second) as u32,
+        ))
+    }
+
     /// Return the available token count after applying refill at the supplied
     /// instant. The result is informational; admission uses integer accounting.
     pub fn available_at(&self, now: Instant) -> f64 {
