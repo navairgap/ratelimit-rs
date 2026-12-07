@@ -121,11 +121,7 @@ where
     }
 
     /// Attempt to consume one token for key at a supplied monotonic instant.
-    pub fn try_acquire_at(
-        &self,
-        key: K,
-        now: Instant,
-    ) -> Result<bool, KeyedAcquireError> {
+    pub fn try_acquire_at(&self, key: K, now: Instant) -> Result<bool, KeyedAcquireError> {
         self.try_acquire_n_at(key, 1, now)
     }
 
@@ -135,11 +131,7 @@ where
     /// larger than the configured per-key capacity is denied without creating
     /// key state. A successful acquisition refreshes the key's idle timer;
     /// a denied acquisition does not.
-    pub fn try_acquire_n(
-        &self,
-        key: K,
-        token_count: u32,
-    ) -> Result<bool, KeyedAcquireError> {
+    pub fn try_acquire_n(&self, key: K, token_count: u32) -> Result<bool, KeyedAcquireError> {
         self.try_acquire_n_at(key, token_count, Instant::now())
     }
 
@@ -175,12 +167,8 @@ where
             return Err(KeyedAcquireError::KeyCapacityReached);
         }
 
-        let bucket = TokenBucket::with_start_at(
-            self.capacity,
-            self.refill_tokens,
-            self.refill_period,
-            now,
-        );
+        let bucket =
+            TokenBucket::with_start_at(self.capacity, self.refill_tokens, self.refill_period, now);
         let allowed = bucket.try_acquire_n_at(token_count, now);
         entries.insert(
             key,
@@ -205,10 +193,12 @@ where
 
     fn prune_locked(&self, entries: &mut HashMap<K, KeyedEntry>, now: Instant) -> usize {
         let before = entries.len();
-        entries.retain(|_, entry| match now.checked_duration_since(entry.last_success) {
-            Some(idle) => idle < self.idle_timeout,
-            None => true,
-        });
+        entries.retain(
+            |_, entry| match now.checked_duration_since(entry.last_success) {
+                Some(idle) => idle < self.idle_timeout,
+                None => true,
+            },
+        );
         before - entries.len()
     }
 

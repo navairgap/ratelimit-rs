@@ -132,8 +132,7 @@ impl TokenBucket {
         let complete_periods = elapsed_nanos / period_nanos;
         let partial_period_nanos = elapsed_nanos % period_nanos;
         let complete_tokens = complete_periods * refill_rate;
-        let partial_numerator =
-            partial_period_nanos * refill_rate + state.refill_remainder;
+        let partial_numerator = partial_period_nanos * refill_rate + state.refill_remainder;
         let partial_tokens = partial_numerator / period_nanos;
         let earned_tokens = complete_tokens + partial_tokens;
         let missing_tokens = u128::from(self.capacity - state.tokens);
@@ -224,8 +223,7 @@ impl TokenBucket {
             return Some(Duration::ZERO);
         }
 
-        let required_numerator =
-            u128::from(missing_tokens) * self.refill_period.as_nanos();
+        let required_numerator = u128::from(missing_tokens) * self.refill_period.as_nanos();
         let remaining_numerator = required_numerator - state.refill_remainder;
         let rate = u128::from(self.refill_tokens);
         let whole_nanos = remaining_numerator / rate;

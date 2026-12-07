@@ -48,15 +48,14 @@ fn concurrent_callers_cannot_overspend_initial_capacity() {
     let threads: Vec<_> = (0..16)
         .map(|_| {
             let bucket = Arc::clone(&bucket);
-            thread::spawn(move || {
-                (0..100)
-                    .filter(|_| bucket.try_acquire())
-                    .count()
-            })
+            thread::spawn(move || (0..100).filter(|_| bucket.try_acquire()).count())
         })
         .collect();
 
-    let accepted: usize = threads.into_iter().map(|thread| thread.join().unwrap()).sum();
+    let accepted: usize = threads
+        .into_iter()
+        .map(|thread| thread.join().unwrap())
+        .sum();
     assert_eq!(accepted, 50);
 }
 
@@ -119,7 +118,10 @@ fn retry_after_reports_exact_and_fractional_waits() {
 #[test]
 fn retry_after_for_zero_tokens_is_zero() {
     let bucket = TokenBucket::new(1, 1, Duration::from_secs(1)).unwrap();
-    assert_eq!(bucket.retry_after_at(0, Instant::now()), Some(Duration::ZERO));
+    assert_eq!(
+        bucket.retry_after_at(0, Instant::now()),
+        Some(Duration::ZERO)
+    );
 }
 
 #[test]
