@@ -46,7 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Weighted requests
 
-Use weighted acquisitions when operations have different costs:
+Use weighted acquisitions when operations have different costs. Each operation either consumes its full cost or consumes nothing:
 
 ```rust
 let expensive_operation_cost = 5;
@@ -65,17 +65,20 @@ Use KeyedTokenBucket when each tenant or client needs an independent budget:
 use ratelimit_rs::KeyedTokenBucket;
 use std::time::Duration;
 
-let per_client = KeyedTokenBucket::<String>::new(
-    10,
-    2,
-    Duration::from_secs(1),
-    10_000,
-    Duration::from_secs(60),
-)?;
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let per_client = KeyedTokenBucket::<String>::new(
+        10,
+        2,
+        Duration::from_secs(1),
+        10_000,
+        Duration::from_secs(60),
+    )?;
 
-let client_id = String::from("tenant-42");
-let allowed = per_client.try_acquire(client_id)?;
-# Ok::<(), Box<dyn std::error::Error>>(())
+    let client_id = String::from("tenant-42");
+    let allowed = per_client.try_acquire(client_id)?;
+    println!("allowed: {allowed}");
+    Ok(())
+}
 ```
 
 The keyed limiter never retains more than max_keys. Expired entries are removed before insertion. If the table is full and all keys are still active, a typed KeyCapacityReached error is returned; active keys are not silently evicted. Only successful acquisitions refresh a key's idle timer.

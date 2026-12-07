@@ -6,10 +6,14 @@ Create a bucket with positive capacity, refill token count, and refill period:
 
 ```rust
 use ratelimit_rs::TokenBucket;
+use std::error::Error;
 use std::time::Duration;
 
-let limiter = TokenBucket::new(10, 2, Duration::from_secs(1))?;
-# Ok::<(), Box<dyn std::error::Error>>(())
+fn main() -> Result<(), Box<dyn Error>> {
+    let limiter = TokenBucket::new(10, 2, Duration::from_secs(1))?;
+    assert!(limiter.try_acquire());
+    Ok(())
+}
 ```
 
 The bucket starts full. try_acquire consumes one token. try_acquire_n consumes a requested number of tokens atomically. A zero-token request succeeds without changing state; a request larger than capacity is denied. A denied request does not consume tokens.
