@@ -2,29 +2,30 @@
 
 Small, dependency-free rate-limiting primitives for Rust services.
 
-> **Status: early development (0.1.0).** The thread-safe in-memory token bucket is implemented. The public API may evolve before a stable 1.0 release.
+> **Status: early development (0.1.0).** The core token bucket and bounded keyed limiter are implemented. The public API may evolve before a stable 1.0 release.
 
-## Why this crate?
+## Features
 
-The core limiter is framework-independent. It can be used from synchronous services, command-line tools, background workers, or as the foundation for an adapter.
+- Thread-safe in-memory token bucket using monotonic time.
+- Integer nanosecond refill accounting with carried fractional progress.
+- Weighted, all-or-nothing acquisition for requests with different costs.
+- Conservative retry-after estimates rounded up to the next nanosecond.
+- Optional per-key buckets with a hard state cap and idle expiration.
+- Typed configuration and key-capacity errors.
+- No async runtime or third-party dependencies.
 
-- A token bucket starts full and allows a configured burst.
-- Refill is based on monotonic elapsed time.
-- Invalid configuration returns a typed error.
-- Rejected requests do not consume tokens.
-- A mutex makes each check-and-consume operation atomic across threads.
-- The crate has no runtime or third-party dependencies.
+## Add the dependency
 
-## Quick start
-
-Add the crate to your project:
+Use the Git repository until a crates.io release is published:
 
 ```toml
 [dependencies]
-ratelimit-rs = "0.1"
+ratelimit-rs = { git = "https://github.com/navairgap/ratelimit-rs" }
 ```
 
-Create a bucket with a capacity of 10 requests and a refill rate of 2 requests per second:
+## Basic token bucket
+
+This example allows a burst of 10 units and refills 2 units per second:
 
 ```rust
 use ratelimit_rs::TokenBucket;
@@ -35,34 +36,85 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if limiter.try_acquire() {
         println!("request accepted");
-    } else {
-        println!("request rate limited");
+    } else if let Some(wait) = limiter.retry_after(1) {
+        println!("rate limited; retry in {wait:?}");
     }
 
     Ok(())
 }
 ```
 
-## Configuration
+## Weighted requests
 
-`TokenBucket::new(capacity, refill_tokens, refill_period)` requires all three values to be positive. The bucket starts full. Refill is continuous at the configured average rate and is capped at `capacity`.
+Use weighted acquisitions when operations have different costs:
 
-A rejected acquisition leaves the token balance unchanged. The clock is monotonic; tests and advanced callers can supply an `Instant` with `try_acquire_at` for deterministic behavior.
+```rust
+let expensive_operation_cost = 5;
+if limiter.try_acquire_n(expensive_operation_cost) {
+    // Run the operation.
+}
+```
+
+The complete runnable example is in [examples/weighted.rs](examples/weighted.rs).
+
+## Per-client limits
+
+Use KeyedTokenBucket when each tenant or client needs an independent budget:
+
+```rust
+use ratelimit_rs::KeyedTokenBucket;
+use std::time::Duration;
+
+let per_client = KeyedTokenBucket::<String>::new(
+    10,
+    2,
+    Duration::from_secs(1),
+    10_000,
+    Duration::from_secs(60),
+)?;
+
+let client_id = String::from("tenant-42");
+let allowed = per_client.try_acquire(client_id)?;
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+The keyed limiter never retains more than max_keys. Expired entries are removed before insertion. If the table is full and all keys are still active, a typed KeyCapacityReached error is returned; active keys are not silently evicted. Only successful acquisitions refresh a key's idle timer.
+
+See [examples/keyed.rs](examples/keyed.rs) for a complete program.
+
+## Correctness and concurrency
+
+The check, refill, and consumption of a token bucket are atomic. Keyed operations are also synchronized; the current keyed implementation uses a single map mutex, so calls for different keys are serialized.
+
+Tests use explicit monotonic instants rather than sleeps. Refill arithmetic uses whole tokens plus an integer remainder, avoiding floating-point admission decisions. The available-token accessor is an informational f64 representation only.
 
 ## Scope and limitations
 
-This implementation is in-memory and process-local. Separate processes or replicas do not share state. It does not currently provide an HTTP or Tower middleware adapter, distributed storage, or persistence. Do not use a local bucket as a global quota across multiple service instances.
+All state is in memory and local to one process. Independent processes and replicas do not share quotas. This crate does not currently include an HTTP or Tower middleware adapter, distributed backend, persistence layer, or global quota coordination.
+
+Retry estimates are advisory and do not reserve capacity. Another caller may consume the available tokens before a retry arrives.
 
 ## Development
+
+The minimum supported Rust version is 1.70.
 
 ```sh
 cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-targets --all-features
-cargo doc --no-deps
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
 ```
 
-See [the token bucket contract](docs/token-bucket-contract.md) and [clock contract](docs/clock-contract.md) for precise behavior.
+GitHub Actions runs the same formatting, lint, test, example-compilation, and documentation checks on pushes to main and pull requests.
+
+Further details:
+
+- [Token bucket contract](docs/token-bucket-contract.md)
+- [Clock and refill precision](docs/clock-contract.md)
+- [Keyed limiter and eviction contract](docs/keyed-limiter-contract.md)
+- [Public API guide](docs/api.md)
+- [Security and deployment notes](docs/security.md)
+- [Contributing](CONTRIBUTING.md)
 
 ## License
 
