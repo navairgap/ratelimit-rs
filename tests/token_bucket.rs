@@ -121,3 +121,27 @@ fn retry_after_for_zero_tokens_is_zero() {
     let bucket = TokenBucket::new(1, 1, Duration::from_secs(1)).unwrap();
     assert_eq!(bucket.retry_after_at(0, Instant::now()), Some(Duration::ZERO));
 }
+
+#[test]
+fn weighted_acquisition_is_atomic_and_all_or_nothing() {
+    let bucket = TokenBucket::new(5, 2, Duration::from_secs(2)).unwrap();
+    let now = Instant::now();
+
+    assert!(bucket.try_acquire_n_at(3, now));
+    assert!(!bucket.try_acquire_n_at(3, now));
+    assert_eq!(bucket.available_at(now), 2.0);
+    assert!(bucket.try_acquire_n_at(2, now));
+    assert_eq!(bucket.available_at(now), 0.0);
+    assert!(!bucket.try_acquire_n_at(6, now));
+}
+
+#[test]
+fn zero_weight_is_a_noop_and_configuration_is_readable() {
+    let period = Duration::from_millis(250);
+    let bucket = TokenBucket::new(7, 3, period).unwrap();
+
+    assert!(bucket.try_acquire_n_at(0, Instant::now()));
+    assert_eq!(bucket.capacity(), 7);
+    assert_eq!(bucket.refill_tokens(), 3);
+    assert_eq!(bucket.refill_period(), period);
+}
