@@ -115,7 +115,6 @@ fn concurrent_requests_for_one_key_cannot_overspend() {
         .map(|_| {
             let limiter = Arc::clone(&limiter);
             let barrier = Arc::clone(&barrier);
-            let start = start;
             thread::spawn(move || {
                 barrier.wait();
                 (0..10)
@@ -148,7 +147,6 @@ fn concurrent_new_keys_never_exceed_the_configured_state_cap() {
         .map(|index| {
             let limiter = Arc::clone(&limiter);
             let barrier = Arc::clone(&barrier);
-            let start = start;
             thread::spawn(move || {
                 barrier.wait();
                 limiter.try_acquire_at(format!("key-{index}"), start)
