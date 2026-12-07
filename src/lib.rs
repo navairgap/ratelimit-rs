@@ -9,6 +9,9 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+mod keyed;
+pub use keyed::{KeyedAcquireError, KeyedConfigError, KeyedTokenBucket};
+
 /// Errors returned when a token bucket is configured with invalid values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConfigError {
