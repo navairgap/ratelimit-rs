@@ -96,3 +96,28 @@ fn long_idle_periods_saturate_at_capacity() {
     }
     assert!((bucket.available_at(now + Duration::from_secs(86_400)) - 3.0).abs() < 0.000_001);
 }
+
+#[test]
+fn retry_after_reports_exact_and_fractional_waits() {
+    let bucket = TokenBucket::new(2, 1, Duration::from_secs(2)).unwrap();
+    let now = Instant::now();
+
+    assert!(bucket.try_acquire_at(now));
+    assert!(bucket.try_acquire_at(now));
+    assert_eq!(bucket.retry_after_at(1, now), Some(Duration::from_secs(2)));
+    assert_eq!(
+        bucket.retry_after_at(1, now + Duration::from_millis(500)),
+        Some(Duration::from_millis(1500))
+    );
+    assert_eq!(
+        bucket.retry_after_at(1, now + Duration::from_secs(2)),
+        Some(Duration::ZERO)
+    );
+    assert_eq!(bucket.retry_after_at(3, now), None);
+}
+
+#[test]
+fn retry_after_for_zero_tokens_is_zero() {
+    let bucket = TokenBucket::new(1, 1, Duration::from_secs(1)).unwrap();
+    assert_eq!(bucket.retry_after_at(0, Instant::now()), Some(Duration::ZERO));
+}
