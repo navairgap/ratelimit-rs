@@ -2,9 +2,13 @@
 name = "ratelimit-rs"
 version = "0.1.0"
 edition = "2021"
-description = "Small in-memory token-bucket rate limiter"
+rust-version = "1.70"
+description = "Small, thread-safe in-memory rate-limiting primitives for Rust services"
 license = "MIT"
 readme = "README.md"
+repository = "https://github.com/navairgap/ratelimit-rs"
+keywords = ["rate-limiting", "token-bucket", "rust", "middleware"]
+categories = ["development-tools", "web-programming"]
 
 [lib]
 name = "ratelimit_rs"
