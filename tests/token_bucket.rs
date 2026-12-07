@@ -72,3 +72,27 @@ fn preserves_fractional_refill_across_checks() {
     assert!(!bucket.try_acquire_at(now + Duration::from_millis(1999)));
     assert!(bucket.try_acquire_at(now + Duration::from_secs(2)));
 }
+
+#[test]
+fn earlier_timestamps_do_not_rewind_refill_state() {
+    let bucket = TokenBucket::new(2, 1, Duration::from_secs(1)).unwrap();
+    let now = Instant::now();
+
+    assert!(bucket.try_acquire_at(now));
+    assert!(bucket.try_acquire_at(now));
+    assert!(!bucket.try_acquire_at(now));
+    assert!(bucket.try_acquire_at(now + Duration::from_secs(1)));
+    assert!(!bucket.try_acquire_at(now));
+    assert!(bucket.try_acquire_at(now + Duration::from_secs(2)));
+}
+
+#[test]
+fn long_idle_periods_saturate_at_capacity() {
+    let bucket = TokenBucket::new(3, 1, Duration::from_secs(1)).unwrap();
+    let now = Instant::now();
+
+    for _ in 0..3 {
+        assert!(bucket.try_acquire_at(now));
+    }
+    assert!((bucket.available_at(now + Duration::from_secs(86_400)) - 3.0).abs() < 0.000_001);
+}
