@@ -1,49 +1,69 @@
 # ratelimit-rs
 
-A planned rate-limiting library for Rust services.
+Small, dependency-free rate-limiting primitives for Rust services.
 
-> **Status: design stage.** This repository currently contains documentation only; there is no published crate API or implementation yet.
+> **Status: early development (0.1.0).** The thread-safe in-memory token bucket is implemented. The public API may evolve before a stable 1.0 release.
 
-## Goal
+## Why this crate?
 
-Provide small, predictable rate-limit primitives that can be embedded in a service and tested independently of a web framework.
+The core limiter is framework-independent. It can be used from synchronous services, command-line tools, background workers, or as the foundation for an adapter.
 
-## Initial design
+- A token bucket starts full and allows a configured burst.
+- Refill is based on monotonic elapsed time.
+- Invalid configuration returns a typed error.
+- Rejected requests do not consume tokens.
+- A mutex makes each check-and-consume operation atomic across threads.
+- The crate has no runtime or third-party dependencies.
 
-The first milestone should implement one in-memory algorithm before adding middleware or distributed storage. The API should make its time source injectable for deterministic tests and should document whether a rejected request consumes tokens.
+## Quick start
 
-Potential algorithms, to be evaluated after the first implementation:
+Add the crate to your project:
 
-- **Token bucket:** allows bounded bursts while limiting the long-term rate.
-- **Fixed window:** simple and inexpensive, but permits bursts around window boundaries.
-- **Sliding window:** smoother enforcement with additional state.
+```toml
+[dependencies]
+ratelimit-rs = "0.1"
+```
 
-## Requirements for correctness
+Create a bucket with a capacity of 10 requests and a refill rate of 2 requests per second:
 
-- Define behavior at exact refill and window boundaries.
-- Avoid panics for invalid configuration; return a clear error.
-- Use monotonic time for elapsed-time calculations.
-- Bound per-key state or document the eviction policy.
-- Explain that in-memory limits are per process and do not coordinate across replicas.
-- Add concurrency tests before advertising thread safety.
+```rust
+use ratelimit_rs::TokenBucket;
+use std::time::Duration;
 
-## Planned milestones
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let limiter = TokenBucket::new(10, 2, Duration::from_secs(1))?;
 
-- [ ] Write down API semantics and configuration validation.
-- [ ] Implement a single-threaded token bucket with unit tests.
-- [ ] Add concurrency tests and benchmarks with reproducible commands.
-- [ ] Consider a Tower integration after the core API stabilizes.
-- [ ] Evaluate a distributed backend separately; do not imply cross-process guarantees for the in-memory mode.
+    if limiter.try_acquire() {
+        println!("request accepted");
+    } else {
+        println!("request rate limited");
+    }
 
-## Benchmarks
+    Ok(())
+}
+```
 
-No performance claims are made yet. Published numbers should include hardware, compiler version, workload, and reproducible commands.
+## Configuration
+
+`TokenBucket::new(capacity, refill_tokens, refill_period)` requires all three values to be positive. The bucket starts full. Refill is continuous at the configured average rate and is capped at `capacity`.
+
+A rejected acquisition leaves the token balance unchanged. The clock is monotonic; tests and advanced callers can supply an `Instant` with `try_acquire_at` for deterministic behavior.
+
+## Scope and limitations
+
+This implementation is in-memory and process-local. Separate processes or replicas do not share state. It does not currently provide an HTTP or Tower middleware adapter, distributed storage, or persistence. Do not use a local bucket as a global quota across multiple service instances.
+
+## Development
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo test --all-targets --all-features
+cargo doc --no-deps
+```
+
+See [the token bucket contract](docs/token-bucket-contract.md) and [clock contract](docs/clock-contract.md) for precise behavior.
 
 ## License
 
 MIT. See [LICENSE](LICENSE).
-
-
-## Behavioral guarantees
-
-Use monotonic time and an injectable clock for deterministic tests. Document capacity-boundary behavior, token consumption on rejection, key cleanup, and invalid configuration. Exercise concurrent access so calls cannot exceed the configured allowance.
