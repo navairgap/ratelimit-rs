@@ -157,16 +157,36 @@ impl TokenBucket {
     /// Earlier timestamps are ignored. This method does not sleep or queue a
     /// denied request.
     pub fn try_acquire_at(&self, now: Instant) -> bool {
+        self.try_acquire_n_at(1, now)
+    }
+
+    /// Attempt to consume token_count tokens using the current clock.
+    ///
+    /// A zero-token request is a no-op and succeeds. A request larger than
+    /// capacity is rejected. The whole amount is consumed atomically or not
+    /// at all.
+    pub fn try_acquire_n(&self, token_count: u32) -> bool {
+        self.try_acquire_n_at(token_count, Instant::now())
+    }
+
+    /// Attempt an all-or-nothing weighted acquisition at a supplied instant.
+    ///
+    /// A rejected request leaves the available balance unchanged.
+    pub fn try_acquire_n_at(&self, token_count: u32, now: Instant) -> bool {
+        if token_count == 0 {
+            return true;
+        }
+
         let mut state = self
             .state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         self.refill_state(&mut state, now);
 
-        if state.tokens == 0 {
+        if token_count > state.tokens {
             return false;
         }
-        state.tokens -= 1;
+        state.tokens -= token_count;
         true
     }
 
