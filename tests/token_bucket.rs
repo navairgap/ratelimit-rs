@@ -59,3 +59,16 @@ fn concurrent_callers_cannot_overspend_initial_capacity() {
     let accepted: usize = threads.into_iter().map(|thread| thread.join().unwrap()).sum();
     assert_eq!(accepted, 50);
 }
+
+#[test]
+fn preserves_fractional_refill_across_checks() {
+    let bucket = TokenBucket::new(1, 1, Duration::from_secs(2)).unwrap();
+    let now = Instant::now();
+
+    assert!(bucket.try_acquire_at(now));
+    assert!(!bucket.try_acquire_at(now));
+    assert!((bucket.available_at(now + Duration::from_millis(500)) - 0.25).abs() < 0.000_001);
+    assert!((bucket.available_at(now + Duration::from_secs(1)) - 0.5).abs() < 0.000_001);
+    assert!(!bucket.try_acquire_at(now + Duration::from_millis(1999)));
+    assert!(bucket.try_acquire_at(now + Duration::from_secs(2)));
+}
